@@ -83,7 +83,7 @@ function GeneralTab({ s, save }: TabProps) {
             </p>
           )}
         </Field>
-        <Field label="Model">
+        <Field label="Model" hint="Har bir modelning bepul kunlik limiti alohida. Limit tugasa, boshqa flash / flash-lite modelga o‘ting (AI Studio’dagi ro‘yxatdan).">
           <input className="input" value={s.model} onChange={(e) => void save({ model: e.target.value })} />
         </Field>
       </Section>

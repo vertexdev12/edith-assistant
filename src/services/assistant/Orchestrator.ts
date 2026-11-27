@@ -8,6 +8,7 @@ import { randomAck, detectWakeWord } from '../audio/wakeWord'
 import { getSpeechRecognitionCtor, WebSpeechInput } from '../audio/WebSpeechInput'
 import { chat } from '../gemini/chat'
 import { MissingApiKeyError } from '../gemini/client'
+import { parseGeminiError } from '../gemini/errors'
 import { synthesize, transcribe } from '../gemini/speech'
 import { isDesktop, platform } from '../platform'
 import { notesService } from '../memory/NotesService'
@@ -24,6 +25,9 @@ class Orchestrator {
   private sleepTimer = 0
   private ackCache = new Map<string, string>()
   private started = false
+  /** Limit (429) tugaguncha Gemini'ga so'rov yubormaymiz — kvotani behuda yoqmaslik uchun */
+  private quotaBlockedUntil = 0
+  private ttsBlockedUntil = 0
 
   async init(settings: Settings) {
     this.settings = settings
@@ -42,6 +46,8 @@ class Orchestrator {
     const prev = this.settings
     this.settings = settings
     this.vad?.setSensitivity(settings.micSensitivity)
+    if (prev && (prev.model !== settings.model || prev.geminiApiKey !== settings.geminiApiKey)) this.resetQuotaBlock()
+    if (prev && prev.ttsModel !== settings.ttsModel) this.ttsBlockedUntil = 0
     if (prev && (prev.sttEngine !== settings.sttEngine || prev.alwaysListening !== settings.alwaysListening || prev.language !== settings.language)) {
       void this.restartInput()
     }
@@ -84,7 +90,7 @@ class Orchestrator {
     this.vad = new MicVad({
       sensitivity: this.settings.micSensitivity,
       onSpeechStart: () => this.onSpeechStart(),
-      onSpeechEnd: (wav) => void this.onUtterance(wav),
+      onSpeechEnd: (wav, ms) => void this.onUtterance(wav, ms),
       onLevel: (lvl) => store().setMicLevel(lvl),
     })
     await this.vad.start()
@@ -136,10 +142,17 @@ class Orchestrator {
 
   // ------------------------------------------------------------ utterances
 
-  private async onUtterance(wav: string) {
+  private async onUtterance(wav: string, voicedMs: number) {
     if (!this.settings) return
     const gen = this.generation
     const awake = store().awake
+    // Passiv rejimda faqat qisqa iboralar ("Hey FRIDAY, ..." ) transkripsiyaga yuboriladi.
+    // Uzun suhbatlar, TV/musiqa va h.k. kvotani yeb qo'ymasligi uchun o'tkazib yuboriladi.
+    if (!awake && voicedMs > 3500) return
+    if (Date.now() < this.quotaBlockedUntil) {
+      if (awake) this.showQuotaBlocked()
+      return
+    }
     if (awake) store().setState('thinking')
     let text = ''
     try {
@@ -192,6 +205,10 @@ class Orchestrator {
   async handleCommand(text: string) {
     if (!this.settings) return
     const s = store()
+    if (Date.now() < this.quotaBlockedUntil) {
+      s.showBubble('user', text)
+      return this.showQuotaBlocked()
+    }
     this.interrupt()
     const gen = this.generation
     this.clearSleepTimer()
@@ -253,7 +270,7 @@ class Orchestrator {
     const spoken = text.length > 900 ? `${text.slice(0, 900)}…` : text
 
     let pcm: string | null = null
-    if (settings.ttsEngine === 'gemini') {
+    if (settings.ttsEngine === 'gemini' && Date.now() >= this.ttsBlockedUntil) {
       try {
         pcm = opts.ack ? this.ackCache.get(spoken) ?? null : null
         if (!pcm) {
@@ -264,7 +281,10 @@ class Orchestrator {
         }
       } catch (e) {
         if ((e as Error).name === 'AbortError') return
-        console.warn('[tts] Gemini TTS xatosi, brauzer TTS ishlatiladi', e)
+        const info = parseGeminiError(e)
+        // TTS limiti tugasa — vaqtincha faqat brauzer/tizim TTS ishlatamiz
+        if (info.kind === 'quota') this.ttsBlockedUntil = Date.now() + (info.retryAfterSec ?? 60) * 1000
+        console.warn('[tts] Gemini TTS xatosi, brauzer TTS ishlatiladi:', info.message)
       }
     }
     if (gen !== this.generation) return
@@ -314,12 +334,33 @@ class Orchestrator {
 
   private handleError(e: unknown) {
     const s = store()
-    const msg = e instanceof MissingApiKeyError ? e.message : `Xatolik: ${(e as Error).message ?? e}`
     console.error(e)
+    let msg: string
+    if (e instanceof MissingApiKeyError) msg = e.message
+    else {
+      const info = parseGeminiError(e)
+      msg = info.message
+      if (info.kind === 'quota') this.quotaBlockedUntil = Date.now() + (info.retryAfterSec ?? 60) * 1000
+    }
     s.setError(msg)
     s.setEmotion('serious')
     s.setState(s.awake ? 'listening' : 'idle')
   }
+
+  private showQuotaBlocked() {
+    const s = store()
+    const min = Math.ceil((this.quotaBlockedUntil - Date.now()) / 60000)
+    s.setError(`Gemini limiti hali tiklanmadi (~${min} daqiqa qoldi). Sozlamalarda boshqa modelni tanlasangiz, darhol ishlaydi.`)
+    s.setEmotion('serious')
+    s.setState(s.awake ? 'listening' : 'idle')
+  }
+
+  /** Model yoki kalit o'zgarsa — blokni olib tashlaymiz (yangi model = yangi kvota) */
+  resetQuotaBlock() {
+    this.quotaBlockedUntil = 0
+    this.ttsBlockedUntil = 0
+  }
+
 }
 
 export const orchestrator = new Orchestrator()

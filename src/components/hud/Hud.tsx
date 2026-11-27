@@ -64,8 +64,8 @@ export function Hud() {
         <button
           data-interactive
           onClick={() => setError(null)}
-          className="hud-glass pointer-events-auto self-start border-rose-400/40 px-2.5 py-1 text-left text-[11px] text-rose-200"
-          title="Yopish"
+          className="hud-glass pointer-events-auto line-clamp-4 max-w-[480px] self-start border-rose-400/40 px-2.5 py-1 text-left text-[11px] text-rose-200"
+          title={`${error}\n\n(Yopish uchun bosing)`}
         >
           ⚠ {error}
         </button>
