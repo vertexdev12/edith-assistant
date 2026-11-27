@@ -1,0 +1,40 @@
+{
+  "name": "edith-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "E.D.I.T.H.-style 3D desktop AI assistant (Electron + Vite + React + Three.js + Gemini)",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "dev:web": "vite --mode web",
+    "build": "tsc --noEmit && vite build && electron-builder",
+    "build:app": "tsc --noEmit && vite build",
+    "build:web": "tsc --noEmit && vite build --mode web",
+    "preview:web": "vite preview --mode web",
+    "typecheck": "tsc --noEmit",
+    "start:web": "vite preview --mode web --host 0.0.0.0 --port ${PORT:-4173}"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@pixiv/three-vrm": "^3.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-electron": "^1.2.0"
+  },
+  "author": "EDITH Assistant"
+}

@@ -1,0 +1,17 @@
+appId: com.edith.assistant
+productName: EDITH
+directories:
+  output: release/${version}
+files:
+  - dist
+  - dist-electron
+mac:
+  target: [dmg]
+  category: public.app-category.productivity
+win:
+  target: [nsis]
+linux:
+  target: [AppImage]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
